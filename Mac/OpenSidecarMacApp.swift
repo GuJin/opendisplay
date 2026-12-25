@@ -312,20 +312,24 @@ final class SenderController: ObservableObject {
     private var everOnCable: Set<String> = []
 
     init() {
+        #if !LOCAL_USB_SENDER
         startBrowsing()
         usbWatcher = UsbmuxDeviceWatcher { [weak self] devices in
             self?.usbmuxDevices = devices
             self?.wiredDevicesChanged()
         }
+        #endif
         accessoryWatcher = AccessoryDeviceWatcher { [weak self] devices in
             self?.accessoryDevices = devices
             self?.wiredDevicesChanged()
         }
+        #if !LOCAL_USB_SENDER
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             self.wifiAutoConnectArmed = true
             self.autoConnect()
         }
+        #endif
     }
 
     private func startBrowsing() {
@@ -463,12 +467,14 @@ final class SenderController: ObservableObject {
     private func autoConnect() {
         guard autoConnectEnabled else { return }
         dedupeSessions()
+        #if !LOCAL_USB_SENDER
         // The -host/-port escape hatch is an explicit choice — dial it like
         // the wired devices (it joins them, not replaces them).
         if UserDefaults.standard.object(forKey: "host") != nil,
            !usbDisabled.contains("usb:first"), session(for: "usb:first") == nil {
             connect(to: .usb(udid: nil))
         }
+        #endif
         for device in usbDevices {
             // Not even a cable upgrade: the dial would reopen the app.
             guard !receiverClosedOnCable.contains(device.udid) else { continue }
@@ -943,12 +949,14 @@ final class SenderController: ObservableObject {
                 usbTarget: usbTarget,
                 wifiTarget: twin.map { .wifi($0) }))
         }
+        #if !LOCAL_USB_SENDER
         if UserDefaults.standard.object(forKey: "host") != nil {
             let target = ConnectionTarget.usb(udid: nil)
             coveredSessionIDs.insert(target.sessionID)
             entries.append(DeviceEntry(id: target.sessionID, name: label(for: target),
                                        usbTarget: target, wifiTarget: nil))
         }
+        #endif
         for result in discovered {
             guard let name = serviceName(of: result), !mergedServices.contains(name)
             else { continue }
@@ -1065,7 +1073,11 @@ struct ContentView: View {
             Form {
                 Section("Devices") {
                     if controller.deviceEntries.isEmpty {
+                        #if LOCAL_USB_SENDER
+                        Text("Connect an Android device by USB and allow OpenDisplay to use the accessory.")
+                        #else
                         Text("No devices found — plug one in via USB, or open the OpenDisplay app on a device on this WiFi network.")
+                        #endif
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1156,6 +1168,7 @@ struct ContentView: View {
                         anchor: "Privacy_Accessibility",
                         request: { permissions.requestAccessibility() }
                     )
+                    #if !LOCAL_USB_SENDER
                     // macOS offers no API to query Local Network access, so
                     // infer from discovery: a blocked browse is a definite no,
                     // an empty one may just mean no receiver is open.
@@ -1168,6 +1181,7 @@ struct ContentView: View {
                             : "Required for WiFi mode. If no device appears in the Devices list, allow OpenDisplay under Privacy & Security → Local Network on this Mac AND on the device — and keep the OpenDisplay app open there.",
                         anchor: "Privacy_LocalNetwork"
                     )
+                    #endif
                 }
             }
             .formStyle(.grouped)
