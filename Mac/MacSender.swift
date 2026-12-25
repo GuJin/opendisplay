@@ -2358,7 +2358,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         if loc == previousPointer { stillTicks = min(32, stillTicks + 1) } else { stillTicks = 0 }
         previousPointer = loc
         let farOutside = !bounds.insetBy(dx: -160, dy: -160).contains(loc)
-        let interval = farOutside && stillTicks >= 32 ? 16 : 8
+        let interval = farOutside && stillTicks >= 32 ? 24 : 8
         if interval != cursorInterval {
             cursorInterval = interval
             cursorTimer?.schedule(deadline: .now() + .milliseconds(interval), repeating: .milliseconds(interval))
