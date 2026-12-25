@@ -440,7 +440,7 @@ class VideoDecoder(private val callbacks: Callbacks) {
                         if (detailed && pts == firstAfterIdlePts) firstAfterIdleMs = (SystemClock.elapsedRealtimeNanos() - pts * 1000) / 1e6
                         callbacks.onFrameRendered(meta?.first ?: pts * 1000, meta?.second)
                     }
-                    MediaCodec.INFO_TRY_AGAIN_LATER -> if (detailed && app.opendisplay.android.UsbProfile.enabled) emptyReturns.incrementAndGet()
+                    index == MediaCodec.INFO_TRY_AGAIN_LATER -> if (detailed && app.opendisplay.android.UsbProfile.enabled) emptyReturns.incrementAndGet()
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> reportSize(codec.outputFormat)
                 }
             }
