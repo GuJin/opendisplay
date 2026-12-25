@@ -1,5 +1,7 @@
 package app.opendisplay.android.ui
 
+import app.opendisplay.android.UsbProfile
+
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.color.DynamicColors
@@ -128,6 +130,13 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
         nightMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         Log.init(this)
         prefs = AppPrefs(this)
+        if (UsbProfile.enabled) {
+            onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (connected) showSettings() else finish()
+                }
+            })
+        }
         shake = ShakeDetector(this) { showSettings() }
         installId = DeviceIdentity.installId(this)
         wifiLock = createWifiLock()
@@ -169,7 +178,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onResume() {
         super.onResume()
-        shake.start()
+        if (!UsbProfile.enabled) shake.start()
     }
 
     override fun onPause() {
@@ -244,7 +253,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onNameChanged(name: String?) {
         DeviceIdentity.setServiceName(this, name)
-        advertiser.register(DeviceIdentity.serviceName(this), installId)
+        if (!UsbProfile.enabled) advertiser.register(DeviceIdentity.serviceName(this), installId)
     }
 
     override fun onOverlayChanged(enabled: Boolean) = refreshIdle()
@@ -252,7 +261,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
     override fun onStart() {
         super.onStart()
         server.start()
-        advertiser.register(DeviceIdentity.serviceName(this), installId)
+        if (!UsbProfile.enabled) advertiser.register(DeviceIdentity.serviceName(this), installId)
         refreshIdle()
         // Launched by the attach intent, or attached while we were away.
         takeAccessory()
@@ -451,7 +460,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
             PanelRateRequest.Outcome.FAILED -> {
                 // Once per surface in the connection log; the next change tries again.
                 if (!rateFailureLogged) Log.w(TAG, "panel rate vote failed", rateRequest.lastError)
-                else android.util.Log.w(TAG, "panel rate vote failed again", rateRequest.lastError)
+                else if (!UsbProfile.enabled) android.util.Log.w(TAG, "panel rate vote failed again", rateRequest.lastError)
                 rateFailureLogged = true
                 return
             }
@@ -465,7 +474,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
             Log.i(TAG, "panel rate vote: $rate Hz for a $streamFps fps stream while the picture moves " +
                 "($form), panel offers $panelRates")
         } else {
-            android.util.Log.d(TAG, when {
+            if (!UsbProfile.enabled) android.util.Log.d(TAG, when {
                 rate > 0f -> "panel rate vote: $rate Hz, the picture moves"
                 shown -> "panel rate vote paused, the picture is still"
                 else -> "panel rate vote cleared"

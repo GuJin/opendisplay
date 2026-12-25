@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "app.opendisplay.android"
     compileSdk = 36
+    buildFeatures { buildConfig = true }
 
     defaultConfig {
         applicationId = "com.peetzweg.opendisplay"
@@ -28,6 +29,13 @@ android {
         release {
             isMinifyEnabled = false
             resValue("string", "app_name", "OpenDisplay")
+        }
+        create("usbLab") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".usblab"
+            resValue("string", "app_name", "OpenDisplay USB Lab")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
 

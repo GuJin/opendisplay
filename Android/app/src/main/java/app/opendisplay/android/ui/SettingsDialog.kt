@@ -17,6 +17,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import app.opendisplay.android.R
+import app.opendisplay.android.UsbProfile
 import com.google.android.material.appbar.MaterialToolbar
 
 /**
@@ -94,7 +95,7 @@ class SettingsDialog : DialogFragment() {
             val kind = host.uiKind
 
             screen.category(R.string.section_status) {
-                addPreference(info(R.string.row_listening, getString(R.string.row_listening_value)))
+                addPreference(info(R.string.row_listening, if (UsbProfile.enabled) "Android USB accessory" else getString(R.string.row_listening_value)))
                 connection = info(R.string.row_connection, null).also { addPreference(it) }
                 stream = info(R.string.row_stream, null).also { addPreference(it) }
             }
@@ -135,7 +136,7 @@ class SettingsDialog : DialogFragment() {
                 })
             }
 
-            screen.category(R.string.section_diagnostics) {
+            if (!UsbProfile.enabled) screen.category(R.string.section_diagnostics) {
                 addPreference(Preference(ctx).apply {
                     title = getString(R.string.connection_log)
                     summary = getString(R.string.diagnostics_footer, kind)

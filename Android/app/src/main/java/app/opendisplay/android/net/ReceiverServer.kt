@@ -1,5 +1,7 @@
 package app.opendisplay.android.net
 
+import app.opendisplay.android.UsbProfile
+
 import android.os.SystemClock
 import android.util.Base64
 import app.opendisplay.android.Log
@@ -79,14 +81,14 @@ class ReceiverServer(
             running = true
             ++generation
         }
-        cursorChannel = CursorChannel(port + 1, ::onCursorDatagram, ::ackCursorFlow).also { it.start() }
+        if (!UsbProfile.enabled) cursorChannel = CursorChannel(port + 1, ::onCursorDatagram, ::ackCursorFlow).also { it.start() }
         timers = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "od-timers").apply { isDaemon = true }
         }.also { t ->
             t.scheduleWithFixedDelay(::tick, 2, 2, TimeUnit.SECONDS)
-            t.scheduleWithFixedDelay(::sendStats, 5, 5, TimeUnit.SECONDS)
+            if (!UsbProfile.enabled) t.scheduleWithFixedDelay(::sendStats, 5, 5, TimeUnit.SECONDS)
         }
-        Thread({ acceptLoop(gen) }, "od-accept").apply { isDaemon = true }.start()
+        if (!UsbProfile.enabled) Thread({ acceptLoop(gen) }, "od-accept").apply { isDaemon = true }.start()
     }
 
     /** Ends the session with a best-effort courtesy message (`sleeping` or `closing`). */

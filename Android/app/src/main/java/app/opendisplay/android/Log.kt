@@ -17,19 +17,22 @@ object Log {
     private const val KEEP_BYTES = 256 * 1024
 
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "od-log").apply { isDaemon = true } }
-    private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val stamp by lazy { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US) }
     @Volatile private var file: File? = null
 
     fun init(context: Context) {
+        if (UsbProfile.enabled) return
         file = File(context.filesDir, "opendisplay-receiver.log")
     }
 
     fun i(tag: String, message: String) {
+        if (UsbProfile.enabled) return
         android.util.Log.i(tag, message)
         append("I", message)
     }
 
     fun w(tag: String, message: String, error: Throwable? = null) {
+        if (UsbProfile.enabled) return
         android.util.Log.w(tag, message, error)
         append("W", if (error == null) message else "$message: $error")
     }
