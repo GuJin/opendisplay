@@ -1441,8 +1441,6 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         portal.stop()
         invalidateCapturePipeline(discardingLastFrame: true)
         stopCursorPositionEcho()
-        cursorImageTimer?.cancel()
-        cursorImageTimer = nil
         stream?.stopCapture { _ in }
         stream = nil
         connection?.cancel()
@@ -2295,11 +2293,13 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     // MARK: - Local cursor echo (Mac -> phone)
 
     private func startCursorEcho() {
-        guard localCursor else { return }
+        guard localCursor else { stopCursorPositionEcho(); return }
         let displayID = captureDisplayID
         cursorQueue.async { [weak self] in
             guard let self else { return }
             self.cursorTimer?.cancel()
+            self.cursorImageTimer?.cancel()
+            self.cursorImageTimer = nil
             self.lastCursorSent = (-1, -1, false)
             let timer = DispatchSource.makeTimerSource(queue: self.cursorQueue)
             timer.schedule(deadline: .now(), repeating: .milliseconds(8))   // 120Hz
@@ -2309,13 +2309,14 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             timer.resume()
             self.cursorTimer = timer
         }
-        scheduleCursorImagePoll()
     }
 
     private func stopCursorPositionEcho() {
         cursorQueue.async { [weak self] in
             self?.cursorTimer?.cancel()
             self?.cursorTimer = nil
+            self?.cursorImageTimer?.cancel()
+            self?.cursorImageTimer = nil
         }
     }
 
@@ -2329,9 +2330,10 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     /// guarded only by `stopped` would stack one extra 30Hz main-thread
     /// TIFF-encode loop per rebuild, creeping CPU to ~50% until a restart (#75).
     private func scheduleCursorImagePoll() {
+        dispatchPrecondition(condition: .onQueue(cursorQueue))
         cursorImageTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 0.033, repeating: .milliseconds(33))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(33))
         timer.setEventHandler { [weak self] in
             guard let self, !self.stopped, self.localCursor else { return }
             self.pollCursorImage()
@@ -2346,6 +2348,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         let bounds = CGDisplayBounds(displayID)
         guard bounds.width > 0, bounds.height > 0 else { return }
         if bounds.contains(loc) {
+            if !lastCursorSent.visible { scheduleCursorImagePoll() }
             let x = (loc.x - bounds.minX) / bounds.width
             let y = (loc.y - bounds.minY) / bounds.height
             if !lastCursorSent.visible
@@ -2354,6 +2357,8 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 sendCursor(String(format: "\"x\":%.4f,\"y\":%.4f,\"v\":1", x, y))
             }
         } else if lastCursorSent.visible {
+            cursorImageTimer?.cancel()
+            cursorImageTimer = nil
             lastCursorSent.visible = false
             sendCursor("\"v\":0")
         }
