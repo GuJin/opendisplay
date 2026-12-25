@@ -1074,10 +1074,11 @@ struct ContentView: View {
                 Section("Devices") {
                     if controller.deviceEntries.isEmpty {
                         #if LOCAL_USB_SENDER
-                        Text("Connect an Android device by USB and allow OpenDisplay to use the accessory.")
+                        let message = "Connect an Android device by USB and allow OpenDisplay to use the accessory."
                         #else
-                        Text("No devices found — plug one in via USB, or open the OpenDisplay app on a device on this WiFi network.")
+                        let message = "No devices found — plug one in via USB, or open the OpenDisplay app on a device on this WiFi network."
                         #endif
+                        Text(message)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
