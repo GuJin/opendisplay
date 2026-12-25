@@ -1,3 +1,5 @@
+**本 fork：Mac → Android USB 扩展屏定制版**（基于上游 v1.37.1）。[定制差异、安装与回滚](CUSTOM-USB.md) · [下载安装包](https://github.com/GuJin/opendisplay/releases/latest)。以下为上游项目说明。
+
 <div align="center">
 
 <img src="public/logo.png" width="128" alt="OpenDisplay app icon" />
