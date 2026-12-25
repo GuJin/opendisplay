@@ -1746,6 +1746,8 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         // rejected when they eventually reach the sender queue.
         cursorQueue.async {
             self.cursorSeq = 0
+            self.cursorImageTimer?.cancel()
+            self.cursorImageTimer = nil
             self.lastCursorSent = (-1, -1, false)
             self.cursorSessionGeneration = readyGeneration
         }
