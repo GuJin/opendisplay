@@ -255,6 +255,9 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     // capture, encoding, and TCP video delivery.
     private let cursorQueue = DispatchQueue(label: "sender.cursor", qos: .userInteractive)
     private var cursorTimer: DispatchSourceTimer?
+    private var cursorInterval = 8
+    private var previousPointer: CGPoint?
+    private var stillTicks = 0
     private var cursorImageTimer: DispatchSourceTimer?
     // Cable upgrade (PROTOCOL.md 6.4): while a WiFi session runs, probe the
     // receiver's advertised addresses over non-WiFi paths and migrate the
@@ -2300,6 +2303,9 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         cursorQueue.async { [weak self] in
             guard let self else { return }
             self.cursorTimer?.cancel()
+            self.cursorInterval = 8
+            self.previousPointer = nil
+            self.stillTicks = 0
             self.cursorImageTimer?.cancel()
             self.cursorImageTimer = nil
             self.lastCursorSent = (-1, -1, false)
@@ -2349,6 +2355,15 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
               let loc = CGEvent(source: nil)?.location else { return }
         let bounds = CGDisplayBounds(displayID)
         guard bounds.width > 0, bounds.height > 0 else { return }
+        if loc == previousPointer { stillTicks = min(32, stillTicks + 1) } else { stillTicks = 0 }
+        previousPointer = loc
+        let nearEdge = bounds.insetBy(dx: -32, dy: -32).contains(loc) && !bounds.insetBy(dx: 32, dy: 32).contains(loc)
+        let farOutside = !bounds.insetBy(dx: -160, dy: -160).contains(loc)
+        let interval = nearEdge && stillTicks < 8 ? 4 : (farOutside && stillTicks >= 32 ? 16 : 8)
+        if interval != cursorInterval {
+            cursorInterval = interval
+            cursorTimer?.schedule(deadline: .now() + .milliseconds(interval), repeating: .milliseconds(interval))
+        }
         if bounds.contains(loc) {
             if !lastCursorSent.visible { scheduleCursorImagePoll() }
             let x = (loc.x - bounds.minX) / bounds.width
