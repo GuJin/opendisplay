@@ -9,6 +9,7 @@ import app.opendisplay.android.Log
 import android.view.Surface
 import app.opendisplay.android.protocol.AccessUnit
 import app.opendisplay.android.protocol.AnnexB
+import app.opendisplay.android.protocol.NalSlice
 import app.opendisplay.android.protocol.Codec
 import app.opendisplay.android.protocol.SpsParser
 import java.nio.ByteBuffer
@@ -168,6 +169,7 @@ class VideoDecoder(private val callbacks: Callbacks) {
      */
     private fun skipBacklog(work: Work.Frame): Boolean {
         val limit = if (decoderLive) MAX_BACKLOG else MAX_STARTUP_BACKLOG
+        if (queue.size <= limit) return false
         val pending = queue.filterIsInstance<Work.Frame>()
         if (pending.size <= limit) return false
         val lastKey = pending.indexOfLast { isKeyframe(it.unit) }
@@ -188,12 +190,12 @@ class VideoDecoder(private val callbacks: Callbacks) {
 
     private fun handleFrame(work: Work.Frame) {
         val params = ArrayList<ByteArray>(3)
-        val slices = ArrayList<ByteArray>(work.unit.nalus.size)
+        val slices = ArrayList<NalSlice>(work.unit.nalus.size)
         var keyframe = false
         for (nalu in work.unit.nalus) {
             val type = AnnexB.nalType(codec, nalu)
             when {
-                AnnexB.isParameterSet(codec, type) -> params.add(nalu)
+                AnnexB.isParameterSet(codec, type) -> params.add(nalu.snapshot())
                 AnnexB.isSkippable(codec, type) -> Unit
                 else -> {
                     if (AnnexB.isKeyframeSlice(codec, type)) keyframe = true
@@ -224,11 +226,12 @@ class VideoDecoder(private val callbacks: Callbacks) {
             awaitingKeyframe = false
         }
         if (slices.isEmpty()) return
-        queueInput(AnnexB.join(slices), keyframe, work)
+        queueInput(slices, keyframe, work)
     }
 
-    private fun queueInput(data: ByteArray, keyframe: Boolean, work: Work.Frame) {
+    private fun queueInput(slices: List<NalSlice>, keyframe: Boolean, work: Work.Frame) {
         val codec = decoder ?: return
+        val size = slices.sumOf { 4 + it.length }
         try {
             val index = codec.dequeueInputBuffer(INPUT_TIMEOUT_US)
             if (index < 0) {
@@ -241,24 +244,24 @@ class VideoDecoder(private val callbacks: Callbacks) {
             }
             val buffer: ByteBuffer = inputBuffer(codec, index)
             buffer.clear()
-            if (data.size > buffer.capacity()) {
+            if (size > buffer.capacity()) {
                 // The next keyframe is just as big: rebuild with room for it,
                 // or this repeats forever.
-                Log.w(TAG, "frame of ${data.size} B exceeds input buffer ${buffer.capacity()} B; rebuilding")
+                Log.w(TAG, "frame of $size B exceeds input buffer ${buffer.capacity()} B; rebuilding")
                 codec.queueInputBuffer(index, 0, 0, 0, 0)
                 droppedFrames++
-                minInputSize = maxOf(minInputSize, data.size * 3 / 2)
+                minInputSize = maxOf(minInputSize, size * 3 / 2)
                 teardown()
                 awaitingKeyframe = true
                 requestKeyframe(force = true)
                 return
             }
-            buffer.put(data)
+            for (slice in slices) slice.putAnnexB(buffer)
             val pts = work.receivedNanos / 1000
             inFlight[pts] = work.receivedNanos to work.unit.captureMs
             if (inFlight.size > 256) inFlight.clear()
             val flags = if (keyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            codec.queueInputBuffer(index, 0, data.size, pts, flags)
+            codec.queueInputBuffer(index, 0, size, pts, flags)
         } catch (e: IllegalStateException) {
             fail("queue input", e)
         }

@@ -19,8 +19,16 @@ enum class Codec(val wire: String, val mime: String) {
 class AccessUnit(
     val captureMs: Double?,
     val sendMs: Double?,
-    val nalus: List<ByteArray>,
+    val nalus: List<NalSlice>,
 )
+
+class NalSlice(val bytes: ByteArray, val start: Int, val end: Int) {
+    val length get() = end - start
+    fun snapshot() = bytes.copyOfRange(start, end)
+    fun putAnnexB(buffer: java.nio.ByteBuffer) {
+        buffer.put(bytes, start - 4, length + 4) // Include the validated four-byte prefix.
+    }
+}
 
 object AnnexB {
     /**
@@ -28,12 +36,12 @@ object AnnexB {
      * 3-byte codes). Everything before the first start code is the telemetry
      * prefix. Returns null if the frame carries no start code at all.
      */
-    fun parse(frame: ByteArray): AccessUnit? {
+    fun parse(frame: ByteArray, telemetry: Boolean = true): AccessUnit? {
         val first = indexOfStartCode(frame, 0)
         if (first < 0) return null
         var captureMs: Double? = null
         var sendMs: Double? = null
-        if (first > 0 && frame[0] == '{'.code.toByte()) {
+        if (telemetry && first > 0 && frame[0] == '{'.code.toByte()) {
             try {
                 val obj = JSONObject(String(frame, 0, first, Charsets.UTF_8))
                 if (obj.has("cap")) captureMs = obj.optDouble("cap")
@@ -42,12 +50,12 @@ object AnnexB {
                 // Telemetry is measurement plumbing only; a bad prefix costs nothing.
             }
         }
-        val nalus = ArrayList<ByteArray>(4)
+        val nalus = ArrayList<NalSlice>(4)
         var start = first + 4
         while (start <= frame.size) {
             val next = indexOfStartCode(frame, start)
             val end = if (next < 0) frame.size else next
-            if (end > start) nalus.add(frame.copyOfRange(start, end))
+            if (end > start) nalus.add(NalSlice(frame, start, end))
             if (next < 0) break
             start = next + 4
         }
@@ -78,6 +86,11 @@ object AnnexB {
             Codec.H264 -> b and 0x1F
             Codec.HEVC -> (b ushr 1) and 0x3F
         }
+    }
+
+    fun nalType(codec: Codec, nalu: NalSlice): Int {
+        val b = nalu.bytes[nalu.start].toInt() and 255
+        return if (codec == Codec.H264) b and 31 else (b ushr 1) and 63
     }
 
     fun isParameterSet(codec: Codec, type: Int): Boolean = when (codec) {

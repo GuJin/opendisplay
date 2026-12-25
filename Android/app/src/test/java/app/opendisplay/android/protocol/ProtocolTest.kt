@@ -64,7 +64,7 @@ class AnnexBTest {
         assertEquals(1700000000123.0, unit.captureMs!!, 0.0)
         assertEquals(1700000000130.0, unit.sendMs!!, 0.0)
         assertEquals(listOf(7, 8, 5), unit.nalus.map { AnnexB.nalType(Codec.H264, it) })
-        assertArrayEquals(byteArrayOf(0x67, 1, 2), unit.nalus[0])
+        assertArrayEquals(byteArrayOf(0x67, 1, 2), unit.nalus[0].snapshot())
     }
 
     @Test
@@ -76,6 +76,22 @@ class AnnexBTest {
 
     @Test
     fun noStartCodeIsNotVideo() = assertNull(AnnexB.parse(byteArrayOf(1, 2, 3, 4, 5)))
+
+    @Test
+    fun sliceViewsWriteOnlySelectedNalsAndPreserveWireBytes() {
+        for (codec in Codec.entries) {
+            val slices = if (codec == Codec.H264) listOf(byteArrayOf(0x65, 127), byteArrayOf(0x41, 0))
+                else listOf(byteArrayOf(38, 1, 127), byteArrayOf(2, 1, 0))
+            val skip = if (codec == Codec.H264) byteArrayOf(9, 16) else byteArrayOf(70, 1)
+            val input = "{\"cap\":7}".toByteArray() + AnnexB.join(listOf(skip) + slices)
+            val parsed = AnnexB.parse(input, telemetry = false)!!
+            assertNull(parsed.captureMs)
+            assertTrue(parsed.nalus.all { it.bytes === input })
+            val buf = java.nio.ByteBuffer.allocate(AnnexB.join(slices).size)
+            parsed.nalus.filterNot { AnnexB.isSkippable(codec, AnnexB.nalType(codec, it)) }.forEach { it.putAnnexB(buf) }
+            assertArrayEquals(AnnexB.join(slices), buf.array())
+        }
+    }
 
     @Test
     fun hevcTypes() {
