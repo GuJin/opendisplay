@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base="/Applications/OpenDisplay.app/Contents"
+base="${OPENDISPLAY_RESOURCE_APP:-/Applications/OpenDisplay.app}/Contents"
 app="${1:?Provide a new destination ending in .app}"
 [[ "$app" == /*.app && ! -e "$app" && -f "$base/Resources/Assets.car" ]] || exit 1
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$base/Info.plist")" == 1.37.1 ]]

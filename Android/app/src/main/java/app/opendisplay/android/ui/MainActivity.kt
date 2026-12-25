@@ -112,6 +112,8 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
     @Volatile private var transport = "WiFi"
     @Volatile private var streamInfo: String? = null
     @Volatile private var senderAsleep = false
+    @Volatile private var macScreensOff = false // Only an explicit wake or a new session clears this.
+    private val senderDisplayInactive get() = senderAsleep || macScreensOff
     @Volatile private var senderHealth: JSONObject? = null
     @Volatile private var unsupportedCodec = false
 
@@ -408,16 +410,16 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
     /** Main thread: reflect connection/picture/sleep state in the views. */
     private fun refreshIdle() {
         val streaming = streamShown
-        idleView.visibility = if (streaming || (connected && senderAsleep)) View.GONE else View.VISIBLE
+        idleView.visibility = if (streaming || (connected && senderDisplayInactive)) View.GONE else View.VISIBLE
         statsText.visibility = if (streaming && prefs.showAnalytics) View.VISIBLE else View.GONE
         decoder.detailed = !UsbProfile.enabled || statsText.visibility == View.VISIBLE
         decoder.outputWaitUs = if (UsbProfile.enabled && prefs.longerDecodeWait) 50_000L else 10_000L
-        blank.visibility = if (connected && senderAsleep) View.VISIBLE else View.GONE
+        blank.visibility = if (connected && senderDisplayInactive) View.VISIBLE else View.GONE
         cursorView.visibility = if (streaming) View.VISIBLE else View.INVISIBLE
         // Input is gated on streaming: a gesture cut off here must still
         // release the button (and drop a pending hold) on the sender.
         if (!streaming) gestures.cancel()
-        val keepOn = connected && !senderAsleep
+        val keepOn = connected && !senderDisplayInactive
         if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Wi-Fi power save parks the radio between beacons: on a Pixel the
@@ -437,7 +439,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     /** Main thread: the sender's picture is what the user sees. */
     private val streamShown: Boolean
-        get() = connected && hasPicture && !senderAsleep && blockingMessage == null
+        get() = connected && hasPicture && !senderDisplayInactive && blockingMessage == null
 
     /**
      * Main thread: while a stream is shown and its picture moves, ask the
@@ -625,7 +627,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     /** Stylus hover arrives as generic motion, not touch. */
     private fun onHover(event: MotionEvent): Boolean {
-        if (!connected || !hasPicture || senderAsleep || !isStylus(event)) return false
+        if (!connected || !hasPicture || senderDisplayInactive || !isStylus(event)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> pen.hover(penSample(event))
             MotionEvent.ACTION_HOVER_EXIT -> penSample(event).let { pen.hoverExit(it.x, it.y) }
@@ -634,7 +636,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
     }
 
     private fun onTouch(event: MotionEvent): Boolean {
-        if (!connected || !hasPicture || senderAsleep || blockingMessage != null) return true
+        if (!connected || !hasPicture || senderDisplayInactive || blockingMessage != null) return true
         val action = event.actionMasked
         // The pen owns the gesture it starts; fingers wait while it is down
         // (palm rejection, as on iOS).
@@ -694,6 +696,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onSessionStarted(transport: String) {
         this.transport = transport
+        macScreensOff = false
         senderAsleep = false
         unsupportedCodec = false
         streamInfo = null
@@ -772,6 +775,11 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
     override fun onSenderSleeping() {
         Log.i(TAG, "sender went to sleep; blanking until it wakes")
         senderAsleep = true
+        main.post { refreshIdle() }
+    }
+
+    override fun onSenderScreenPower(off: Boolean) {
+        macScreensOff = off
         main.post { refreshIdle() }
     }
 

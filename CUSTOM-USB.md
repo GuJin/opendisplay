@@ -26,6 +26,8 @@
 
 ## 构建、维护与回滚
 
+新版 Mac 发送端会通过 USB 把显示器息屏和唤醒事件通知 USB Lab。正常连接时保持平板亮屏；Mac 显示器息屏时遮黑画面并释放常亮标志，残留视频帧不会恢复常亮。实际灭屏由 Android 系统控制，需关闭开发者选项的“充电时保持唤醒”。如果平板已经自动锁屏，仍可能需要手动解锁才能重连。构建 Mac 时，若官方 app 不在默认目录，可用 `OPENDISPLAY_RESOURCE_APP` 指定已有 1.37.1 应用作为资源来源。
+
 - 唯一定制维护分支：`usb-custom`；上游参照标签：`v1.37.1`；最早已验证的定制基准：`local-baseline-v1.37.1`。查看完整源码差异：`git diff v1.37.1..usb-custom`。
 - Mac：安装上游 **1.37.1** 到 `/Applications/OpenDisplay.app` 以提供图标资源；使用 Apple Command Line Tools，执行 `bash tools/build-local-sender.sh "$PWD/OpenDisplay Local.app"`，目标路径须不存在。运行已打好的 ZIP 不需要从源码编译。
 - Android：在 `Android/` 下使用 JDK 17 和 Android SDK 36 执行 `bash gradlew :app:testUsbLabUnitTest :app:assembleUsbLab -PappVersionName=1.37.1-usb2`。产物位于 `app/build/outputs/apk/usbLab/`。

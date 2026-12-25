@@ -407,7 +407,31 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         self.baseIdentityOffset = identityOffset
         self.awaitingWake = awaitingWake
         super.init()
+        #if LOCAL_USB_SENDER
+        if case .accessory = transport {
+            let center = NSWorkspace.shared.notificationCenter
+            center.addObserver(self, selector: #selector(screenPowerChanged(_:)), name: NSWorkspace.screensDidSleepNotification, object: nil)
+            center.addObserver(self, selector: #selector(screenPowerChanged(_:)), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        }
+        #endif
     }
+
+    #if LOCAL_USB_SENDER
+    private var screensOff: Bool? // Accessed only on the sender queue.
+
+    @objc private func screenPowerChanged(_ note: Notification) {
+        let off = note.name == NSWorkspace.screensDidSleepNotification
+        queue.async { [weak self] in
+            guard let self, !self.stopped else { return }
+            self.screensOff = off
+            self.sendScreenPower(off)
+        }
+    }
+
+    private func sendScreenPower(_ off: Bool) {
+        sendJSONFrame("{\"type\":\"usbDisplaySleep\",\"off\":\(off)}")
+    }
+    #endif
 
     // MARK: - Lifecycle
 
@@ -1769,6 +1793,11 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             sendStreamConfiguration(selected, on: conn)
         }
         connectionReady = true
+        #if LOCAL_USB_SENDER
+        if case .accessory = transport {
+            sendScreenPower(screensOff ?? (CGDisplayIsAsleep(CGMainDisplayID()) != 0))
+        }
+        #endif
         // Keep cached pixels: ScreenCaptureKit stays quiet on a static
         // display, and the watchdog needs them to force the reconnect IDR.
         cancelDropReplayTimer()

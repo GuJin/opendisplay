@@ -50,6 +50,7 @@ class ReceiverServer(
         fun onCursor(x: Double, y: Double, visible: Boolean)
         fun onCursorImage(png: ByteArray, nw: Double, nh: Double, ax: Double, ay: Double)
         fun onSenderSleeping()
+        fun onSenderScreenPower(off: Boolean)
         fun onSenderVersion(pv: Int)
         fun onUpdateRequired(message: String, store: String?)
         fun onSenderHealth(obj: JSONObject)
@@ -336,6 +337,7 @@ class ReceiverServer(
                     obj.optInt("width"), obj.optInt("height"), obj.optInt("framesPerSecond"))
             }
             "sleeping" -> listener.onSenderSleeping()
+            "usbDisplaySleep" -> if (UsbProfile.enabled) (obj.opt("off") as? Boolean)?.let(listener::onSenderScreenPower)
             "updateRequired" -> listener.onUpdateRequired(
                 obj.optString("message", "Update OpenDisplay on this device to keep using it as a display."),
                 obj.optString("store").ifEmpty { null })
