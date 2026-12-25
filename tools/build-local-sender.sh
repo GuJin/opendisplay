@@ -9,7 +9,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 out="$tmp/OpenDisplay Local.app/Contents"
 mkdir -p "$out/MacOS" "$out/Resources"
-swiftc -D LOCAL_USB_SENDER -swift-version 5 -target arm64-apple-macos14.0 -import-objc-header Mac/OpenSidecarMac-Bridging-Header.h -parse-as-library -module-name OpenDisplayLocal Mac/*.swift Shared/*.swift -o "$out/MacOS/OpenDisplayLocal"
+swiftc -O -D LOCAL_USB_SENDER -swift-version 5 -target arm64-apple-macos14.0 -import-objc-header Mac/OpenSidecarMac-Bridging-Header.h -parse-as-library -module-name OpenDisplayLocal Mac/*.swift Shared/*.swift -o "$out/MacOS/OpenDisplayLocal"
 cp "$base/Resources/"{AppIcon.icns,Assets.car} "$out/Resources/"
 cp LICENSE "$out/Resources/LICENSE"
 python3 - "$base/Info.plist" "$out/Info.plist" <<'PY'
