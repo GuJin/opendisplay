@@ -122,6 +122,13 @@ class SettingsDialog : DialogFragment() {
             }
 
             screen.category(R.string.section_analytics) {
+                if (UsbProfile.enabled) addPreference(SwitchPreferenceCompat(ctx).apply {
+                    key = AppPrefs.KEY_LONG_WAIT
+                    title = "静止时延长解码等待"
+                    summary = "开启：50 ms；关闭：10 ms 对照。数据到达会提前返回。"
+                    setDefaultValue(true)
+                    setOnPreferenceChangeListener { _, _ -> ui.post { host.onOverlayChanged(false) }; true }
+                })
                 addPreference(SwitchPreferenceCompat(ctx).apply {
                     key = AppPrefs.KEY_SHOW_ANALYTICS
                     title = getString(R.string.performance_overlay)

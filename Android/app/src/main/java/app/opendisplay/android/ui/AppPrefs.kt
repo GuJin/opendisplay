@@ -10,6 +10,8 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_ANALYTICS, false)
         set(v) = prefs.edit().putBoolean(KEY_SHOW_ANALYTICS, v).apply()
 
+    val longerDecodeWait get() = prefs.getBoolean(KEY_LONG_WAIT, true)
+
     var hasConnectedBefore: Boolean
         get() = prefs.getBoolean("hasConnectedBefore", false)
         set(v) = prefs.edit().putBoolean("hasConnectedBefore", v).apply()
@@ -21,5 +23,6 @@ class AppPrefs(context: Context) {
     companion object {
         const val FILE = "settings"
         const val KEY_SHOW_ANALYTICS = "showAnalytics"
+        const val KEY_LONG_WAIT = "longerDecodeWait"
     }
 }

@@ -171,7 +171,6 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
         ContextCompat.registerReceiver(this, accessoryPermission,
             IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
         updatePanel()
-        main.post(statsTick)
         // First run: OpenDisplay is two apps; say so until the first connection.
         if (!prefs.hasConnectedBefore && !prefs.onboardingDismissed) showOnboarding()
     }
@@ -260,6 +259,8 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onStart() {
         super.onStart()
+        main.removeCallbacks(statsTick)
+        main.post(statsTick)
         server.start()
         if (!UsbProfile.enabled) advertiser.register(DeviceIdentity.serviceName(this), installId)
         refreshIdle()
@@ -278,6 +279,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onStop() {
         super.onStop()
+        main.removeCallbacks(statsTick)
         main.removeCallbacks(resendHello)
         advertiser.unregister()
         val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
@@ -408,6 +410,8 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
         val streaming = streamShown
         idleView.visibility = if (streaming || (connected && senderAsleep)) View.GONE else View.VISIBLE
         statsText.visibility = if (streaming && prefs.showAnalytics) View.VISIBLE else View.GONE
+        decoder.detailed = !UsbProfile.enabled || statsText.visibility == View.VISIBLE
+        decoder.outputWaitUs = if (UsbProfile.enabled && prefs.longerDecodeWait) 50_000L else 10_000L
         blank.visibility = if (connected && senderAsleep) View.VISIBLE else View.GONE
         cursorView.visibility = if (streaming) View.VISIBLE else View.INVISIBLE
         // Input is gated on streaming: a gesture cut off here must still
@@ -724,7 +728,7 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onVideoFrame(payload: ByteArray) {
         if (blockingMessage != null || unsupportedCodec) return
-        val unit = AnnexB.parse(payload) ?: return
+        val unit = AnnexB.parse(payload, telemetry = decoder.detailed) ?: return
         stats.onFrameReceived(payload.size)
         if (senderAsleep) {
             // The next video frame means the sender is back (6.2).
@@ -807,11 +811,12 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
 
     override fun onFrameRendered(receivedNanos: Long, captureMs: Double?) {
         if (destroyed) return
-        val decodeMs = (SystemClock.elapsedRealtimeNanos() - receivedNanos) / 1e6
+        val detail = decoder.detailed
+        val decodeMs = if (detail) (SystemClock.elapsedRealtimeNanos() - receivedNanos) / 1e6 else 0.0
         val e2e = captureMs?.let { cap ->
             server.clock.senderNow(System.currentTimeMillis().toDouble())?.minus(cap)
         }
-        stats.onFrameRendered(decodeMs, e2e)
+        stats.onFrameRendered(decodeMs, e2e, detail)
         if (Build.VERSION.SDK_INT >= 30 && rateHold.noteFrame()) main.post(pictureMoves)
         if (!hasPictureFlag) {
             hasPictureFlag = true
@@ -833,8 +838,14 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
     // endregion
 
     private val statsTick = object : Runnable {
+        var lastWall = 0L
+        var lastCpu = 0L
         override fun run() {
             val s = stats.roll()
+            val wall = SystemClock.elapsedRealtime()
+            val cpu = if (UsbProfile.enabled && statsText.visibility == View.VISIBLE) android.os.Process.getElapsedCpuTime() else 0L
+            val elapsed = (wall - lastWall).coerceAtLeast(1)
+            val empty = if (UsbProfile.enabled) decoder.emptyReturns.getAndSet(0) else 0
             if (statsText.visibility == View.VISIBLE) {
                 val health = senderHealth
                 statsText.text = buildString {
@@ -843,12 +854,19 @@ class MainActivity : AppCompatActivity(), ReceiverServer.Listener, VideoDecoder.
                     append("e2e p50 %s  p95 %s ms\n".format(java.util.Locale.US, fmt(s.e2e50), fmt(s.e2e95)))
                     append("decode p50 %s ms  rtt %s ms\n".format(java.util.Locale.US, fmt(s.dec50), fmt(server.clock.lastRttMs)))
                     append("decoder ${decoder.codecName ?: "-"}  drops ${decoder.droppedFrames}")
+                    if (UsbProfile.enabled && lastCpu != 0L && cpu != 0L) {
+                        append("\nCPU %.1f%% · empty %.1f/s · wait %d ms".format(java.util.Locale.US,
+                            100.0 * (cpu-lastCpu)/elapsed, 1000.0 * empty/elapsed, decoder.outputWaitUs / 1000))
+                        if (decoder.firstAfterIdleMs.isFinite()) append("\nfirst after idle %.1f ms (input → output)".format(java.util.Locale.US, decoder.firstAfterIdleMs))
+                    }
                     health?.let {
                         append("\nsender cap ${it.optInt("capFps")} fps  enc drops ${it.optInt("encDrops")}" +
                             "  net drops ${it.optInt("netDrops")}")
                     }
                 }
             }
+            lastWall = wall
+            lastCpu = cpu
             main.postDelayed(this, 1000)
         }
     }

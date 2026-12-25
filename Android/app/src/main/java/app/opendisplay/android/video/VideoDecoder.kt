@@ -65,6 +65,13 @@ class VideoDecoder(private val callbacks: Callbacks) {
 
     /** Telemetry for frames inside the decoder, keyed by presentation time. */
     private val inFlight = ConcurrentHashMap<Long, Pair<Long, Double?>>()
+    @Volatile var detailed = true
+    @Volatile var outputWaitUs = OUTPUT_TIMEOUT_US
+    val emptyReturns = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile var firstAfterIdleMs = Double.NaN
+        private set
+    private var lastInputNanos = 0L
+    @Volatile private var firstAfterIdlePts = -1L
 
     @Volatile var codecName: String? = null
         private set
@@ -258,8 +265,12 @@ class VideoDecoder(private val callbacks: Callbacks) {
             }
             for (slice in slices) slice.putAnnexB(buffer)
             val pts = work.receivedNanos / 1000
-            inFlight[pts] = work.receivedNanos to work.unit.captureMs
-            if (inFlight.size > 256) inFlight.clear()
+            if (detailed) {
+                inFlight[pts] = work.receivedNanos to work.unit.captureMs
+                if (inFlight.size > 256) inFlight.clear()
+                if (lastInputNanos != 0L && work.receivedNanos - lastInputNanos > 1_000_000_000L) firstAfterIdlePts = pts
+                lastInputNanos = work.receivedNanos
+            }
             val flags = if (keyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             codec.queueInputBuffer(index, 0, size, pts, flags)
         } catch (e: IllegalStateException) {
@@ -377,6 +388,10 @@ class VideoDecoder(private val callbacks: Callbacks) {
             it.release()
         }
         decoder = null
+        inFlight.clear()
+        lastInputNanos = 0
+        firstAfterIdlePts = -1
+        firstAfterIdleMs = Double.NaN
         decoderLive = false
         codecName = null
     }
@@ -406,7 +421,7 @@ class VideoDecoder(private val callbacks: Callbacks) {
             val info = MediaCodec.BufferInfo()
             while (running) {
                 val index = try {
-                    codec.dequeueOutputBuffer(info, OUTPUT_TIMEOUT_US)
+                    codec.dequeueOutputBuffer(info, outputWaitUs)
                 } catch (e: IllegalStateException) {
                     failed(e)
                     return
@@ -420,9 +435,12 @@ class VideoDecoder(private val callbacks: Callbacks) {
                             return
                         }
                         decoderLive = true
-                        val meta = inFlight.remove(info.presentationTimeUs)
-                        if (meta != null) callbacks.onFrameRendered(meta.first, meta.second)
+                        val pts = info.presentationTimeUs
+                        val meta = if (detailed) inFlight.remove(pts) else null
+                        if (detailed && pts == firstAfterIdlePts) firstAfterIdleMs = (SystemClock.elapsedRealtimeNanos() - pts * 1000) / 1e6
+                        callbacks.onFrameRendered(meta?.first ?: pts * 1000, meta?.second)
                     }
+                    MediaCodec.INFO_TRY_AGAIN_LATER -> if (detailed && app.opendisplay.android.UsbProfile.enabled) emptyReturns.incrementAndGet()
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> reportSize(codec.outputFormat)
                 }
             }

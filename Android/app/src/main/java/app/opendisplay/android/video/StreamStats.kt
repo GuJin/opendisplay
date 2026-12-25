@@ -30,8 +30,9 @@ class StreamStats {
     }
 
     @Synchronized
-    fun onFrameRendered(decodeMs: Double, endToEndMs: Double?) {
+    fun onFrameRendered(decodeMs: Double, endToEndMs: Double?, detailed: Boolean = true) {
         frames++
+        if (!detailed) return
         decode.add(decodeMs)
         if (endToEndMs != null && endToEndMs >= 0 && endToEndMs < 10_000) endToEnd.add(endToEndMs)
     }
