@@ -1,4 +1,5 @@
 import SwiftUI
+#if canImport(Sparkle)
 import Sparkle
 
 /// "Check for Updates…" button wired to Sparkle. Follows Sparkle 2's
@@ -32,3 +33,4 @@ struct CheckForUpdatesView: View {
 }
 
 /// One connected device: live status, throughput, reconnect + disconnect.
+#endif

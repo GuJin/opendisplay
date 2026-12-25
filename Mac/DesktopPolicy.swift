@@ -19,10 +19,13 @@ struct PanelFacts: Equatable {
 /// The user's per-device desktop size choice, relative to the receiver's
 /// default desktop. Presets only: every choice shows the exact size it gives.
 enum DisplaySize: String, CaseIterable {
-    case largerText, `default`, moreSpace, native
+    case halfDesktop, sixtyPercent, seventyPercent, largerText, `default`, moreSpace, native
 
     var title: String {
         switch self {
+        case .halfDesktop: return "50% · 最大文字"
+        case .sixtyPercent: return "60% · 特大文字"
+        case .seventyPercent: return "70% · 加大文字"
         case .largerText: return "Larger Text"
         case .default: return "Default"
         case .moreSpace: return "More Space"
@@ -125,6 +128,9 @@ enum DesktopPolicy {
         var points: (w: Int, h: Int)
         var scale = vdScale
         switch choice {
+        case .halfDesktop, .sixtyPercent, .seventyPercent:
+            let factor: Double = choice == .halfDesktop ? 0.5 : (choice == .sixtyPercent ? 0.6 : 0.7)
+            points = (scaled(base.w, factor), scaled(base.h, factor))
         case .default:
             points = base
         case .largerText:

@@ -1,7 +1,11 @@
 import SwiftUI
 import Network
 import Combine
+#if canImport(Sparkle)
 import Sparkle
+#else
+typealias SPUStandardUpdaterController = Never
+#endif
 
 /// How the app presents itself. One bundle, switched at runtime via the
 /// activation policy — like Raycast/Hammerspoon style background agents.
@@ -44,8 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // run; the menu item drives manual "Check for Updates…". Held for the
     // app's lifetime here so every window (menu bar + control window) shares
     // one updater instance.
+    #if canImport(Sparkle)
     let updater = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    #else
+    let updater: SPUStandardUpdaterController? = nil
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hand the updater to the control window, which is built outside the
@@ -1186,9 +1194,11 @@ struct ContentView: View {
                 Button("Logs") { Log.revealInFinder() }
                     .controlSize(.small)
                     .help("Reveal the OpenDisplay log files in Finder")
+                #if canImport(Sparkle)
                 if let updater {
                     CheckForUpdatesView(updater: updater)
                 }
+                #endif
                 Button("Quit") { NSApp.terminate(nil) }
                     .controlSize(.small)
             }
@@ -1339,4 +1349,3 @@ struct DisplaySizePicker: View {
         return outcome.caption + (sameAsDefault ? " (same as Default)" : "")
     }
 }
-
