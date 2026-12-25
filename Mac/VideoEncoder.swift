@@ -166,16 +166,18 @@ final class VideoEncoder {
         }
 
         mutating func noteFailure(_ status: OSStatus, kind: FailureKind) -> FollowUps {
-            let now = ProcessInfo.processInfo.systemUptime
             var followUps = FollowUps()
             lastFailureStatus = status
             followUps.persistentFailure = failureRun.record(succeeded: false)
+            #if !LOCAL_USB_SENDER
+            let now = ProcessInfo.processInfo.systemUptime
             switch kind {
             case .submit:
                 followUps.log = (kind, submitFailureLog.record(status, at: now))
             case .output:
                 followUps.log = (kind, outputFailureLog.record(status, at: now))
             }
+            #endif
             return followUps
         }
 
@@ -199,10 +201,14 @@ final class VideoEncoder {
             inFlight = 0
             // Failures the throttle still holds would otherwise go unreported:
             // their flush finds an encoder that is gone.
+            #if LOCAL_USB_SENDER
+            return Teardown(session: session, abandoned: abandoned, reports: [])
+            #else
             var reports: [(kind: FailureKind, report: ThrottledLogPolicy<OSStatus>.Report)] = []
             if let report = flushFailureLog(.submit) { reports.append((.submit, report)) }
             if let report = flushFailureLog(.output) { reports.append((.output, report)) }
             return Teardown(session: session, abandoned: abandoned, reports: reports)
+            #endif
         }
     }
 
@@ -559,7 +565,9 @@ final class VideoEncoder {
         var usedFallback = false
         for (index, specification) in attempts.enumerated() {
             if index > 0 {
+                #if !LOCAL_USB_SENDER
                 log("VTCompressionSessionCreate failed with low-latency rate control (status \(status)) — retrying without an encoder specification")
+                #endif
                 usedFallback = true
             }
             status = VTCompressionSessionCreate(
@@ -580,7 +588,9 @@ final class VideoEncoder {
             // Returning here used to leave the session "connected, all green"
             // with a dead encoder and a black receiver. Throw so the failure
             // reaches the UI as a red "Failed:" status.
+            #if !LOCAL_USB_SENDER
             log("FATAL: VTCompressionSessionCreate failed (status \(status))")
+            #endif
             throw SetupError.sessionCreationFailed(status)
         }
         for property in properties(for: configuration, bitrate: bitrate) {
@@ -619,7 +629,9 @@ final class VideoEncoder {
         let ok = status == noErr && session != nil
         hevcProbeResults[key] = ok
         // Logged once per size, however often the Display size captions ask.
+        #if !LOCAL_USB_SENDER
         if !ok { log("HEVC encoder unavailable at \(key); using H.264") }
+        #endif
         return ok
     }
 

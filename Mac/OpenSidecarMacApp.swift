@@ -1188,12 +1188,14 @@ struct ContentView: View {
                     .font(.callout)
                     .lineLimit(1)
                 Spacer()
+                #if !LOCAL_USB_SENDER
                 // Support affordance: bug reports are much easier to act on
                 // with the log attached, and users shouldn't have to be told a
                 // filesystem path to find it.
                 Button("Logs") { Log.revealInFinder() }
                     .controlSize(.small)
                     .help("Reveal the OpenDisplay log files in Finder")
+                #endif
                 #if canImport(Sparkle)
                 if let updater {
                     CheckForUpdatesView(updater: updater)

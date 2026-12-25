@@ -145,8 +145,10 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     private var pendingSends = 0
     private let maxPendingSends = 3
     private let pipelineLock = NSLock()
+    #if !LOCAL_USB_SENDER
     private var dropsEncThisWindow = 0
     private var dropsNetThisWindow = 0
+    #endif
     private var dropsEncTotal = 0
     private var dropsNetTotal = 0
     private var needsKeyframe = true
@@ -2561,12 +2563,14 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         lastReceived = Date()
         guard let obj = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
               let type = obj["type"] as? String else {
+            #if !LOCAL_USB_SENDER
             handleUnparseableControlLogAction(
                 unparseableControlLogPolicy.record(
                     payload.count,
                     at: ProcessInfo.processInfo.systemUptime
                 )
             )
+            #endif
             return
         }
         switch type {
@@ -2578,6 +2582,9 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 sendJSONFrame("{\"type\":\"pong\",\"t\":\(t),\"mt\":\(mt)}")
             }
         case "stats":
+            #if LOCAL_USB_SENDER
+            break
+            #else
             // Aggregated pipeline health measured on the phone — logged here
             // so one file holds both ends of the story.
             if let json = try? JSONSerialization.data(withJSONObject: obj),
@@ -2586,6 +2593,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 dropsEncThisWindow = 0
                 dropsNetThisWindow = 0
             }
+            #endif
         case "cursorAck":
             // The receiver saw our first datagram: the side channel delivers,
             // stop mirroring positions onto TCP (PROTOCOL.md 6.3).
@@ -2707,6 +2715,9 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             Log.info("receiver app closed — ending session")
             Task { @MainActor in self.onPeerClosed?() }
         default:
+            #if LOCAL_USB_SENDER
+            break
+            #else
             // Unknown types are a normal consequence of the additive wire
             // protocol: a newer peer can send messages this build predates.
             // Log each type once per session, never per message. A peer can
@@ -2720,6 +2731,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             case .none:
                 break
             }
+            #endif
         }
     }
 
@@ -2976,10 +2988,14 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         scheduleDropReplayTimer()
         switch reason {
         case "pending_encode":
+            #if !LOCAL_USB_SENDER
             dropsEncThisWindow += 1
+            #endif
             dropsEncTotal += 1
         case "pending_sends":
+            #if !LOCAL_USB_SENDER
             dropsNetThisWindow += 1
+            #endif
             dropsNetTotal += 1
         default:
             break

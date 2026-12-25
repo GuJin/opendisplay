@@ -13,6 +13,11 @@ import Foundation
 /// Note this rotates rather than stopping at a ceiling. A hard cap would keep
 /// the *oldest* bytes and discard everything recent, which is backwards: when a
 /// report comes in, the useful window is what happened just before the problem.
+#if LOCAL_USB_SENDER
+enum Log {
+    static func info(_ message: @autoclosure () -> String) {}
+}
+#else
 enum Log {
     /// `~/Library/Logs/OpenDisplay`. The platform convention, and deliberately
     /// not /tmp: macOS clears /tmp on reboot, and rebooting is the first thing
@@ -103,6 +108,8 @@ enum Log {
         }
     }
 }
+
+#endif
 
 /// Stateful file sink behind `Log`. Calls are serialized by `Log.queue` in the
 /// app; keeping the sink synchronous also makes its filesystem behavior
